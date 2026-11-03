@@ -28,6 +28,13 @@ If you use Bun instead of npm, `bun install` and `bun run dev` do the same thing
 
 Open http://127.0.0.1:5173 on this computer. On an iPhone, the published site is https://pepperpopper4.github.io/Habits/ once GitHub Pages finishes the first deploy. Use Share → Add to Home Screen. The computer does not need to stay on.
 
+Notifications need that Home Screen icon. In the icon’s Profile tab, turn notifications on. A nudge, and a friend’s public check, can then arrive while the app is closed. Private checks stay on the board. Two more setup steps make the sending side work, after `schema.sql` has been run again:
+
+1. In Supabase, set three secrets: `VAPID_PUBLIC_KEY` (the same value as in `src/lib/vapidPublic.ts`), `VAPID_PRIVATE_KEY` (the matching line in `.env.local`), and `VAPID_SUBJECT` (`mailto:198695792+pepperpopper4@users.noreply.github.com`).
+2. Deploy `supabase/functions/notify` to the same project. From a machine logged into the Supabase CLI: `supabase functions deploy notify --project-ref ivtsnrzhabostskygxyi`.
+
+The private key stays out of the repo. A normal Safari tab cannot receive these notifications. The Home Screen app can, on iOS 16.4 or later.
+
 GitHub Actions builds the site from the `main` branch. The Supabase URL and anon key are repository secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. They are baked into the build. Do not commit `.env.local`. The repository is public because free GitHub Pages requires that. The anon key is visible in the built JavaScript; the service role key must stay out of the repo and out of the secrets.
 
 ## Using it

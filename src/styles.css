@@ -290,6 +290,37 @@ h2 {
   padding: 24px 20px 18px;
 }
 
+.intro-step {
+  margin: 12px 0 0;
+  color: var(--ink-muted);
+  font: var(--text-caption);
+}
+
+.intro-dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.intro-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+}
+
+.intro-dot.on {
+  background: var(--ink);
+}
+
+.auth-card .sheet-actions {
+  margin-top: 18px;
+}
+
+.auth-card .sheet-actions .button {
+  flex: 1;
+}
+
 .auth-card h1 {
   margin: 8px 0 18px;
 }
@@ -1147,6 +1178,14 @@ textarea:focus-visible {
   width: auto;
   min-height: 44px;
   padding: 6px 12px;
+}
+
+.notify {
+  margin: 28px 0 8px;
+}
+
+.notify .button {
+  margin-top: 12px;
 }
 
 .nudge {

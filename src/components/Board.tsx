@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { addTrack, messageFrom, nudgeTrack, updateTrack } from '../lib/api';
+import { sendPush } from '../lib/push';
 import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
 import { scoringFrom, showsOn } from '../lib/score';
 import { supabase } from '../lib/supabase';
@@ -137,6 +138,7 @@ function BoardReady({
     if (result.error) setActionError(messageFrom(result.error));
     else if (checked && (result.data?.length ?? 0) === 0) setActionError('That day is locked.');
     else if (!checked) {
+      if (track.visibility === 'public') void sendPush({ kind: 'check', trackId: track.id });
       const done = myTracks.every((item) => item.id === track.id || data.checks.some((check) => check.track_id === item.id && check.day === day));
       if (myTracks.length > 0 && done) void hapticSuccess();
     }
@@ -149,6 +151,7 @@ function BoardReady({
     setBusyTrackId(track.id);
     try {
       await nudgeTrack(track.id);
+      void sendPush({ kind: 'nudge', trackId: track.id });
       void hapticSelection();
       await reload();
     } catch (error) {

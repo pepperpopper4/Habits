@@ -122,6 +122,22 @@ create table if not exists public.nudges (
   unique (track_id, day, from_user_id)
 );
 
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  endpoint text not null unique check (char_length(endpoint) between 12 and 4096),
+  p256dh text not null check (char_length(p256dh) between 1 and 255),
+  auth text not null check (char_length(auth) between 1 and 255),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists push_subscriptions_user_id_idx on public.push_subscriptions (user_id);
+
+create table if not exists public.push_dispatches (
+  id text primary key check (char_length(id) between 1 and 80),
+  created_at timestamptz not null default now()
+);
+
 alter table public.pairs add column if not exists title text not null default 'Board';
 alter table public.pairs add column if not exists scoring text not null default 'raw';
 alter table public.pairs add column if not exists daily_max integer not null default 10;
@@ -1143,6 +1159,42 @@ begin
 end;
 $$;
 
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first';
+  end if;
+  if p_endpoint is null or char_length(p_endpoint) < 12 or char_length(p_endpoint) > 4096
+     or p_p256dh is null or char_length(p_p256dh) not between 1 and 255
+     or p_auth is null or char_length(p_auth) not between 1 and 255 then
+    raise exception 'bad subscription';
+  end if;
+  delete from public.push_subscriptions where endpoint = p_endpoint;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth);
+end;
+$$;
+
+create or replace function public.delete_push_subscription(p_endpoint text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first';
+  end if;
+  delete from public.push_subscriptions
+  where user_id = auth.uid() and endpoint = p_endpoint;
+end;
+$$;
+
 revoke all on function public.generate_invite_code() from public, anon, authenticated;
 revoke all on function public.protect_pairs() from public, anon, authenticated;
 revoke all on function public.is_pair_member(uuid) from public, anon, authenticated;
@@ -1170,6 +1222,8 @@ revoke all on function public.friend_feed() from public, anon, authenticated;
 revoke all on function public.friend_rankings() from public, anon, authenticated;
 revoke all on function public.nudge_track(uuid) from public, anon, authenticated;
 revoke all on function public.delete_account() from public, anon, authenticated;
+revoke all on function public.save_push_subscription(text, text, text) from public, anon, authenticated;
+revoke all on function public.delete_push_subscription(text) from public, anon, authenticated;
 
 grant execute on function public.is_pair_member(uuid) to authenticated;
 grant execute on function public.participant_id_for(uuid) to authenticated;
@@ -1194,6 +1248,8 @@ grant execute on function public.friend_feed() to authenticated;
 grant execute on function public.friend_rankings() to authenticated;
 grant execute on function public.nudge_track(uuid) to authenticated;
 grant execute on function public.delete_account() to authenticated;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
+grant execute on function public.delete_push_subscription(text) to authenticated;
 
 alter table public.pairs enable row level security;
 alter table public.participants enable row level security;
@@ -1203,6 +1259,8 @@ alter table public.checks enable row level security;
 alter table public.profiles enable row level security;
 alter table public.friendships enable row level security;
 alter table public.nudges enable row level security;
+alter table public.push_subscriptions enable row level security;
+alter table public.push_dispatches enable row level security;
 
 drop policy if exists pairs_select on public.pairs;
 create policy pairs_select on public.pairs
@@ -1284,7 +1342,7 @@ create policy checks_delete on public.checks
     )
   );
 
-revoke all on public.pairs, public.participants, public.offers, public.tracks, public.checks, public.profiles, public.friendships, public.nudges from anon, authenticated;
+revoke all on public.pairs, public.participants, public.offers, public.tracks, public.checks, public.profiles, public.friendships, public.nudges, public.push_subscriptions, public.push_dispatches from anon, authenticated;
 grant select on public.pairs, public.participants, public.offers, public.tracks, public.checks, public.profiles, public.friendships, public.nudges to authenticated;
 grant update on public.pairs to authenticated;
 grant insert, delete on public.checks to authenticated;

@@ -3,11 +3,13 @@ import type { Session } from '@supabase/supabase-js';
 import { AuthScreen, PairScreen, SetupScreen } from './components/AuthScreen';
 import { Board } from './components/Board';
 import { BoardsHome } from './components/BoardsHome';
+import { Onboarding } from './components/Onboarding';
 import { FeedScreen } from './components/FeedScreen';
 import { ProfileScreen } from './components/ProfileScreen';
 import { RankingsScreen } from './components/RankingsScreen';
 import { TabBar, type Tab } from './components/TabBar';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { finishWelcome, markWelcome, welcomePending } from './lib/welcome';
 import type { Membership, Pair, Participant } from './types';
 
 function storageKey(userId: string) {
@@ -57,6 +59,7 @@ export function App() {
   const [boardId, setBoardId] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
+  const [introVersion, setIntroVersion] = useState(0);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -131,14 +134,42 @@ export function App() {
   }
 
   if (!isSupabaseConfigured) return <SetupScreen />;
-  if (session === undefined || (session && memberships === undefined)) {
+  if (session === undefined) {
     return (
       <main className="shell">
         <p className="loading">Loading…</p>
       </main>
     );
   }
-  if (!session) return <AuthScreen onSignedIn={() => setProfileVersion((value) => value + 1)} />;
+  if (!session) {
+    return (
+      <AuthScreen
+        onCreated={(userId) => {
+          markWelcome(userId);
+          setIntroVersion((value) => value + 1);
+        }}
+        onSignedIn={() => setProfileVersion((value) => value + 1)}
+      />
+    );
+  }
+  if (welcomePending(session.user.id)) {
+    void introVersion;
+    return (
+      <Onboarding
+        onDone={() => {
+          finishWelcome(session.user.id);
+          setIntroVersion((value) => value + 1);
+        }}
+      />
+    );
+  }
+  if (memberships === undefined) {
+    return (
+      <main className="shell">
+        <p className="loading">Loading…</p>
+      </main>
+    );
+  }
   return (
     <SignedIn
       userId={session.user.id}

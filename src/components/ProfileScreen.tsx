@@ -15,6 +15,7 @@ import { combinedHistory } from '../lib/history';
 import { scoringFrom } from '../lib/score';
 import type { FriendCard, FriendRequest, Membership } from '../types';
 import { ActivityLog } from './ActivityLog';
+import { Notifications } from './Notifications';
 
 type Props = {
   memberships: Membership[];
@@ -157,6 +158,8 @@ export function ProfileScreen({ memberships, onSignOut, onAccountDeleted }: Prop
         </button>
       </form>
       {error ? <p className="error">{error}</p> : null}
+
+      <Notifications />
 
       <h2>friends</h2>
       {suggestions.length === 0 && incoming.length === 0 && outgoing.length === 0 ? (

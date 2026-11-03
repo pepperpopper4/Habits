@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 
 type AuthProps = {
   onSignedIn: () => void;
+  onCreated?: (userId: string) => void;
 };
 
 type PairProps = {
@@ -28,7 +29,7 @@ export function SetupScreen() {
   );
 }
 
-export function AuthScreen({ onSignedIn }: AuthProps) {
+export function AuthScreen({ onSignedIn, onCreated }: AuthProps) {
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +49,7 @@ export function AuthScreen({ onSignedIn }: AuthProps) {
         setError(messageFrom(signUpError));
         return;
       }
+      if (data.user) onCreated?.(data.user.id);
       if (!data.session) {
         setNotice('Check your email to confirm the account, or turn off email confirmation in the Supabase auth settings.');
         return;

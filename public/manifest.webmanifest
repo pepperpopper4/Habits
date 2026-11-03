@@ -2,6 +2,7 @@
   "name": "Habits",
   "short_name": "Habits",
   "description": "A shared habit tracker for two people.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

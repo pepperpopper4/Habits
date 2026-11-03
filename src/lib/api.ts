@@ -121,6 +121,20 @@ export async function nudgeTrack(trackId: string) {
   if (error) throw error;
 }
 
+export async function savePushSubscription(endpoint: string, p256dh: string, auth: string) {
+  const { error } = await supabase.rpc('save_push_subscription', {
+    p_endpoint: endpoint,
+    p_p256dh: p256dh,
+    p_auth: auth,
+  });
+  if (error) throw error;
+}
+
+export async function deletePushSubscription(endpoint: string) {
+  const { error } = await supabase.rpc('delete_push_subscription', { p_endpoint: endpoint });
+  if (error) throw error;
+}
+
 export async function ensureProfile(): Promise<Profile | null> {
   const { data, error } = await supabase.rpc('ensure_profile');
   if (error) {
