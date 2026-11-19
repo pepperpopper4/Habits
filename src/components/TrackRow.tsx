@@ -69,7 +69,8 @@ export function TrackRow({
   );
 
   return (
-    <div className={nudgeNote ? 'track sway' : 'track'}>
+    <div className={['track', checked ? 'kept' : '', floated ? 'won' : '', nudgeNote ? 'sway' : ''].filter(Boolean).join(' ')}>
+      {floated ? <span className="track-wipe" aria-hidden="true" /> : null}
       {onEdit ? (
         <button type="button" className="track-text" onClick={() => onEdit(track)}>
           <span className="track-name">{track.name}</span>

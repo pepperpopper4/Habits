@@ -7,6 +7,8 @@ import type { Check, Nudge, Participant, Track } from '../types';
 import { HistoryModal } from './HistoryModal';
 import { ProgressBar } from './ProgressBar';
 import { TrackRow } from './TrackRow';
+import { WeekStrip } from './WeekStrip';
+import { streakEnding, weekStrip } from '../lib/streak';
 
 type Props = {
   person: Participant;
@@ -76,6 +78,7 @@ export function PersonPanel({
   const level = historyLevel({ day, ...todayPoints });
   const columnClass = phase === 'shown' ? 'day-column' : `day-column ${phase}`;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const streak = editable ? streakEnding(allTracks, checks, person.id, day) : 0;
 
   return (
     <section
@@ -108,6 +111,19 @@ export function PersonPanel({
         </p>
       </div>
       <ProgressBar score={settled} goal={goal} />
+      {editable ? (
+        <div className="panel-week">
+          <p className={streak > 0 ? 'streak-pill on' : 'streak-pill'}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 18h18" />
+              <path d="M7 18a5 5 0 0 1 10 0" />
+              <path d="M12 7.5v2.2M5.6 11.2l1.5 1.5M18.4 11.2l-1.5 1.5" />
+            </svg>
+            {streak} {streak === 1 ? 'day' : 'days'}
+          </p>
+          <WeekStrip days={weekStrip(allTracks, checks, person.id, day)} />
+        </div>
+      ) : null}
       <div className="day-window">
         <div key={day} className={columnClass} data-day={day} data-phase={phase}>
           <p className="day-label">{formatDayLabel(day, timeZone)}</p>

@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { addTrack, messageFrom, nudgeTrack, updateTrack } from '../lib/api';
 import { sendPush } from '../lib/push';
-import { hapticLight, hapticSelection, hapticSuccess } from '../lib/haptics';
+import { hapticLight, hapticSelection } from '../lib/haptics';
 import { scoringFrom, showsOn } from '../lib/score';
+import { dayProgress, isFullDay, shiftDay, streakEnding, weekStrip, winsWeek, type StripDay } from '../lib/streak';
 import { supabase } from '../lib/supabase';
 import { useBoard } from '../lib/useBoard';
 import { useDayColumn } from '../lib/useDayColumn';
-import type { BoardData, Membership, Track } from '../types';
+import type { BoardData, Kind, Membership, Track } from '../types';
 import { AddTrackModal, type TrackDraft } from './AddTrackModal';
 import { PersonPanel } from './PersonPanel';
+import { RadialAdd, radialIcons } from './RadialAdd';
+import { DayWonSheet, WeekWonTakeover } from './WinSheets';
 import { SettingsSheet } from './SettingsSheet';
 
 type Props = {
@@ -20,7 +23,26 @@ type Props = {
   onDeleted: (pairId: string) => void;
   onSignOut: () => void;
   onBack?: () => void;
+  onCreateBoard?: () => void;
 };
+
+type Win =
+  | { kind: 'day'; streak: number; strip: StripDay[]; partner: { name: string; streak: number } | null }
+  | {
+      kind: 'week';
+      streak: number;
+      fullDays: number;
+      kept: number;
+      range: string;
+      standings: { name: string; kept: number; mine: boolean }[];
+    };
+
+function shortDate(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(year, month - 1, date)))
+    .toLowerCase();
+}
 
 function GearIcon() {
   return (
@@ -37,7 +59,7 @@ function GearIcon() {
   );
 }
 
-export function Board({ pairId, userId, memberships, onSelectBoard, onOpenBoard, onDeleted, onSignOut, onBack }: Props) {
+export function Board({ pairId, userId, memberships, onSelectBoard, onOpenBoard, onDeleted, onSignOut, onBack, onCreateBoard }: Props) {
   const board = useBoard(pairId);
   if (board.loading && !board.data) {
     return (
@@ -62,6 +84,7 @@ export function Board({ pairId, userId, memberships, onSelectBoard, onOpenBoard,
       onDeleted={onDeleted}
       onSignOut={onSignOut}
       onBack={onBack}
+      onCreateBoard={onCreateBoard}
       data={board.data}
       reload={board.reload}
       setData={board.setData}
@@ -77,6 +100,7 @@ function BoardReady({
   onDeleted,
   onSignOut,
   onBack,
+  onCreateBoard,
   data,
   reload,
   setData,
@@ -88,17 +112,19 @@ function BoardReady({
   onDeleted: (pairId: string) => void;
   onSignOut: () => void;
   onBack?: () => void;
+  onCreateBoard?: () => void;
   data: BoardData;
   reload: () => Promise<void>;
   setData: (value: BoardData | ((current: BoardData | null) => BoardData | null)) => void;
 }) {
   const { day, phase } = useDayColumn(data.pair.timezone);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Kind | null>(null);
   const [editing, setEditing] = useState<Track | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyTrackId, setBusyTrackId] = useState<string | null>(null);
+  const [win, setWin] = useState<Win | null>(null);
   const scoring = scoringFrom(data.pair);
 
   const me = data.participants.find((person) => person.user_id === userId);
@@ -139,11 +165,40 @@ function BoardReady({
     else if (checked && (result.data?.length ?? 0) === 0) setActionError('That day is locked.');
     else if (!checked) {
       if (track.visibility === 'public') void sendPush({ kind: 'check', trackId: track.id });
-      const done = myTracks.every((item) => item.id === track.id || data.checks.some((check) => check.track_id === item.id && check.day === day));
-      if (myTracks.length > 0 && done) void hapticSuccess();
+      if (me) {
+        const nextChecks = [...data.checks, { id: `new-${track.id}`, pair_id: track.pair_id, track_id: track.id, day }];
+        if (isFullDay(dayProgress(data.tracks, nextChecks, me.id, day))) setWin(winFor(nextChecks, me.id));
+      }
     }
     await reload();
     setBusyTrackId(null);
+  }
+
+  function winFor(checks: BoardData['checks'], ownerId: string): Win {
+    const streak = streakEnding(data.tracks, checks, ownerId, day);
+    const strip = weekStrip(data.tracks, checks, ownerId, day);
+    if (winsWeek(streak)) {
+      const standings = data.participants.map((person) => ({
+        name: person.display_name,
+        mine: person.id === ownerId,
+        kept: weekStrip(data.tracks, checks, person.id, day).reduce((sum, item) => sum + item.kept, 0),
+      }));
+      return {
+        kind: 'week',
+        streak,
+        fullDays: strip.filter((item) => item.state === 'kept').length,
+        kept: strip.reduce((sum, item) => sum + item.kept, 0),
+        range: `${shortDate(shiftDay(day, -6))} to ${shortDate(day)}`,
+        standings: standings.sort((a, b) => Number(b.mine) - Number(a.mine)),
+      };
+    }
+    const partner = data.participants.find((person) => person.id !== ownerId);
+    return {
+      kind: 'day',
+      streak,
+      strip,
+      partner: partner ? { name: partner.display_name, streak: streakEnding(data.tracks, checks, partner.id, day) } : null,
+    };
   }
 
   async function nudge(track: Track) {
@@ -166,7 +221,7 @@ function BoardReady({
     setActionError(null);
     try {
       await addTrack(data.pair.id, draft);
-      setAdding(false);
+      setAdding(null);
       await reload();
     } catch (error) {
       setActionError(messageFrom(error));
@@ -222,6 +277,31 @@ function BoardReady({
           <button type="button" className="icon-button" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
             <GearIcon />
           </button>
+          <RadialAdd
+            items={[
+              {
+                id: 'habit',
+                label: 'new habit',
+                icon: radialIcons.habit,
+                onPick: () => {
+                  setActionError(null);
+                  setAdding('habit');
+                },
+              },
+              {
+                id: 'vice',
+                label: 'new vice',
+                icon: radialIcons.vice,
+                onPick: () => {
+                  setActionError(null);
+                  setAdding('vice');
+                },
+              },
+              ...(onCreateBoard
+                ? [{ id: 'board', label: 'new board', icon: radialIcons.board, onPick: onCreateBoard }]
+                : []),
+            ]}
+          />
         </div>
       </header>
 
@@ -247,10 +327,6 @@ function BoardReady({
         editable
         busyTrackId={busyTrackId}
         onToggle={(track, checked) => void toggle(track, checked)}
-        onAdd={() => {
-          setActionError(null);
-          setAdding(true);
-        }}
         onEdit={(track) => {
           setActionError(null);
           setEditing(track);
@@ -293,11 +369,11 @@ function BoardReady({
       {adding ? (
         <AddTrackModal
           mode="create"
-          initial={{ name: '', kind: 'habit', gain: 1, loss: 1, weekdays: 127, visibility: 'private' }}
+          initial={{ name: '', kind: adding, gain: 1, loss: 1, weekdays: 127, visibility: 'private' }}
           busy={busy}
           error={actionError}
           onClose={() => {
-            if (!busy) setAdding(false);
+            if (!busy) setAdding(null);
           }}
           onSubmit={(draft) => void submitDraft(draft)}
         />
@@ -320,6 +396,20 @@ function BoardReady({
             if (!busy) setEditing(null);
           }}
           onSubmit={(draft) => void saveEdit(draft)}
+        />
+      ) : null}
+
+      {win?.kind === 'day' ? (
+        <DayWonSheet streak={win.streak} strip={win.strip} partner={win.partner} onClose={() => setWin(null)} />
+      ) : null}
+      {win?.kind === 'week' ? (
+        <WeekWonTakeover
+          fullDays={win.fullDays}
+          kept={win.kept}
+          streak={win.streak}
+          range={win.range}
+          standings={win.standings}
+          onClose={() => setWin(null)}
         />
       ) : null}
 
