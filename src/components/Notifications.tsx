@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { messageFrom } from '../lib/api';
 import { currentPushPlace, disablePush, enablePush, pushIsOn, type PushPlace } from '../lib/push';
+import { Switch } from './Switch';
 
+/** One switch row. When the phone can't take notifications yet, the row says why instead. */
 export function Notifications() {
   const [place, setPlace] = useState<PushPlace | null>(null);
   const [permission, setPermission] = useState<NotificationPermission>('default');
@@ -17,26 +19,18 @@ export function Notifications() {
     void pushIsOn().then(setOn);
   }, []);
 
-  async function turnOn() {
+  async function change(next: boolean) {
     setBusy(true);
     setError(null);
     try {
-      const next = await enablePush();
-      setPermission(next);
-      setOn(next === 'granted');
-    } catch (err) {
-      setError(messageFrom(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function turnOff() {
-    setBusy(true);
-    setError(null);
-    try {
-      await disablePush();
-      setOn(false);
+      if (next) {
+        const result = await enablePush();
+        setPermission(result);
+        setOn(result === 'granted');
+      } else {
+        await disablePush();
+        setOn(false);
+      }
     } catch (err) {
       setError(messageFrom(err));
     } finally {
@@ -46,32 +40,27 @@ export function Notifications() {
 
   if (!place) return null;
 
-  const copy =
+  const blocker =
     place === 'install'
-      ? 'Add Habits to your Home Screen from Safari’s share menu, open it from that icon, then turn notifications on here.'
+      ? 'Add Habits to your Home Screen from Safari’s share menu, open it from that icon, then turn this on.'
       : place === 'unsupported'
         ? 'This browser can’t receive notifications.'
         : permission === 'denied'
-          ? 'Notifications are blocked. Allow Habits in the phone’s settings, then open it from the Home Screen icon.'
-          : on
-            ? 'This phone can get a nudge, or a friend’s public check, while Habits is closed.'
-            : 'Turn these on to get a nudge, or a friend’s public check, while Habits is closed. Private checks stay on the board.';
+          ? 'Blocked. Allow Habits in the phone’s settings.'
+          : null;
 
   return (
-    <section className="notify">
-      <h2>notifications</h2>
-      <p className="help">{copy}</p>
-      {place === 'ready' && permission !== 'denied' && !on ? (
-        <button type="button" className="button" disabled={busy} onClick={() => void turnOn()}>
-          turn on notifications
-        </button>
-      ) : null}
-      {on ? (
-        <button type="button" className="button" disabled={busy} onClick={() => void turnOff()}>
-          turn off
-        </button>
-      ) : null}
+    <>
+      <div className="setting-row">
+        <span className="setting-label">
+          nudges & checks
+          {blocker ? <span className="setting-note">{blocker}</span> : null}
+        </span>
+        {blocker ? null : (
+          <Switch label="nudges and friends’ checks" on={on} disabled={busy} onChange={(next) => void change(next)} />
+        )}
+      </div>
       {error ? <p className="error">{error}</p> : null}
-    </section>
+    </>
   );
 }

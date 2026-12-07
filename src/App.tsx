@@ -173,6 +173,7 @@ export function App() {
   return (
     <SignedIn
       userId={session.user.id}
+      email={session.user.email ?? null}
       memberships={memberships ?? []}
       boardId={boardId}
       profileError={profileError}
@@ -187,6 +188,7 @@ export function App() {
 
 function SignedIn({
   userId,
+  email,
   memberships,
   boardId,
   profileError,
@@ -197,6 +199,7 @@ function SignedIn({
   onRetry,
 }: {
   userId: string;
+  email: string | null;
   memberships: Membership[];
   boardId: string | null;
   profileError: string | null;
@@ -266,12 +269,13 @@ function SignedIn({
           }}
           onSignOut={onSignOut}
           onBack={() => setOpen(false)}
+          onCreateBoard={() => setCreating(true)}
         />
       ) : null}
       {tab === 'feed' ? <FeedScreen /> : null}
       {tab === 'rankings' ? <RankingsScreen userId={userId} /> : null}
       {tab === 'profile' ? (
-        <ProfileScreen memberships={memberships} onSignOut={onSignOut} onAccountDeleted={onSignOut} />
+        <ProfileScreen memberships={memberships} email={email} onSignOut={onSignOut} onAccountDeleted={onSignOut} />
       ) : null}
       <TabBar tab={tab} onChange={setTab} />
     </>
